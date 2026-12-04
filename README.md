@@ -1,8 +1,10 @@
-Analisis Spasial Angka Harapan Hidup (AHH) Menggunakan Geographically Weighted Regression (GWR)
+from pathlib import Path
+
+readme = r"""# Analisis Spasial Angka Harapan Hidup (AHH) Menggunakan Geographically Weighted Regression (GWR)
 
 Repository ini berisi alur penyiapan data dan analisis spasial untuk mengkaji faktor-faktor yang berhubungan dengan **Angka Harapan Hidup (AHH)** pada kabupaten/kota di Pulau Jawa dan Sumatra. Analisis menggunakan pendekatan **Geographically Weighted Regression (GWR)** untuk mengakomodasi kemungkinan perbedaan hubungan antarvariabel di setiap wilayah.
 
-> **Catatan:** Dokumentasi ini disusun berdasarkan notebook `Data Wraggring NSC 2026.ipynb`, dokumen analisis `NSC_Staria Data_2026.Rmd`, dan makalah `NSC_Makalah_SD2026010000423.pdf` yang disertakan dalam repository. Terkait data dirahasiakan dari repository berikut.
+> **Catatan:** Dokumentasi ini disusun berdasarkan notebook `Data Wraggring NSC 2026.ipynb`, dokumen analisis `NSC_Staria Data_2026.Rmd`, dan makalah `NSC_Makalah_SD2026010000423.pdf` yang disertakan dalam repository.
 
 ## Tujuan
 
@@ -41,7 +43,9 @@ Susunan berikut merupakan struktur yang disarankan untuk repository:
 ├── NSC_Staria Data_2026.Rmd
 ├── NSC_Makalah_SD2026010000423.pdf
 ├── data/
-│   ├── 
+│   ├── Data Semifinalis NSC 2026.xlsx
+│   ├── list-coordinates-indonesian.csv
+│   └── Persentase Penduduk Miskin (P0) Menurut Kabupaten_Kota, 2025.csv
 └── output/
     ├── Data_GWR_2025_Kemiskinan.csv
     ├── Hasil_Koefisien_Lokal_GWR_Jawa_Sumatra.csv
@@ -212,6 +216,10 @@ Sebelum menjalankan ulang analisis atau menggunakan hasilnya untuk publikasi, pe
 
 - Anselin, L. (1988). *Spatial Econometrics: Methods and Models*. Kluwer Academic Publishers.
 - Fotheringham, A. S., Brunsdon, C., & Charlton, M. (2002). *Geographically Weighted Regression: The Analysis of Spatially Varying Relationships*. Wiley.
+
+## Kontributor
+
+Silakan tambahkan nama anggota tim, afiliasi, dan informasi kontak pada bagian ini sesuai kebutuhan repository.
 
 ## Lisensi
 
