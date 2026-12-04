@@ -1,4 +1,4 @@
-# Analisis Spasial Angka Harapan Hidup (AHH) Menggunakan Geographically Weighted Regression (GWR)
+Analisis Spasial Angka Harapan Hidup (AHH) Menggunakan Geographically Weighted Regression (GWR)
 
 Repository ini berisi alur penyiapan data dan analisis spasial untuk mengkaji faktor-faktor yang berhubungan dengan **Angka Harapan Hidup (AHH)** pada kabupaten/kota di Pulau Jawa dan Sumatra. Analisis menggunakan pendekatan **Geographically Weighted Regression (GWR)** untuk mengakomodasi kemungkinan perbedaan hubungan antarvariabel di setiap wilayah.
 
