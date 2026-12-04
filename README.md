@@ -214,7 +214,11 @@ Data penelitian yang digunakan dalam analisis ini **dirahasiakan dan tidak diser
 
 ## Lisensi
 
-Repository ini menggunakan **MIT License**. Penggunaan, penyalinan, modifikasi, penggabungan, penerbitan, distribusi, pemberian sublisensi, dan/atau penjualan salinan perangkat lunak diperbolehkan sesuai ketentuan yang tercantum dalam file [`LICENSE`](LICENSE).
+Repository ini menggunakan [MIT License](LICENSE).
+Copyright (c) 2026 Rahzmy.
+
+
+Lisensi ini berlaku untuk kode dan dokumentasi yang hak penggunaannya dimiliki oleh pemegang hak cipta. Lisensi ini tidak mencakup dataset penelitian yang bersifat rahasia maupun data pihak ketiga.
 
 Lisensi MIT berlaku untuk kode dan materi repository yang haknya dimiliki oleh pemegang hak cipta. Lisensi ini **tidak memberikan hak atas dataset pihak ketiga, data penelitian rahasia, maupun materi lain yang penggunaannya dibatasi**.
 
