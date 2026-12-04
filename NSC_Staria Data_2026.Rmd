@@ -1,0 +1,425 @@
+---
+title: "Sintaks GWR Lengkap: Model Kemiskinan Tahun 2025 (Jawa & Sumatra)"
+subtitle: "Mereplikasi alur analisis pada paper 'Implementasi GWR pada TPT Pulau Jawa 2021'"
+author: ""
+date: "`r format(Sys.Date(), '%d %B %Y')`"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    toc_depth: 3
+    number_sections: true
+    theme: flatly
+    df_print: paged
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  echo = TRUE,
+  warning = FALSE,
+  message = FALSE,
+  fig.align = "center"
+)
+```
+
+# Pendahuluan
+
+Dokumen ini berisi tahapan lengkap analisis **Geographically Weighted Regression (GWR)** untuk model Angka Harapan Hidup (AHH) tahun 2025 di wilayah Jawa dan Sumatra. Tahapan yang dilakukan:
+
+1. Analisis Deskriptif
+2. Uji Multikolinieritas (VIF)
+3. Model Global (OLS)
+4. Uji Diagnostik Model Global
+5. Pemilihan Kernel Terbaik
+6. Estimasi Model GWR
+7. Uji Signifikansi Lokal
+8. Peta & Ekspor Hasil
+
+# Memuat Library yang Dibutuhkan
+
+```{r library}
+library(GWmodel)   # Algoritma GWR
+library(sp)        # Data spasial
+library(sf)        # Manipulasi objek spasial
+library(ggplot2)   # Visualisasi / peta
+library(maps)      # Base map Indonesia
+library(viridis)   # Palet warna peta
+library(dplyr)     # Manipulasi data
+library(car)       # Uji VIF (multikolinieritas)
+library(lmtest)    # Uji Breusch-Pagan (heterogenitas spasial)
+```
+
+# Mengimpor Data dari CSV
+
+```{r import-data}
+lokasi_file <- "C:/Users/Azmy/Kuliah/NSC Satria Data/Data_GWR_2025_Kemiskinan.csv"
+data_gwr <- read.csv(lokasi_file)
+
+# Memperluas filter: Provinsi di Pulau Jawa DAN Pulau Sumatra
+data_gwr <- subset(data_gwr, grepl(
+  "Banten|Jakarta|Jawa|Yogyakarta|Aceh|Sumatera|Sumatra|Riau|Jambi|Bengkulu|Lampung|Bangka|Kepulauan Riau",
+  Provinsi, ignore.case = TRUE))
+
+cat("Jumlah Kabupaten/Kota di Jawa & Sumatra yang dianalisis:", nrow(data_gwr), "\n")
+
+# Menyimpan salinan data (non-spasial) untuk visualisasi & ekspor nanti
+data_visual <- data_gwr
+
+# Mengubah data frame menjadi objek spasial untuk GWmodel
+coordinates(data_gwr) <- c("Longitude", "Latitude")
+```
+
+# Mendefinisikan Persamaan
+
+```{r persamaan}
+persamaan_gwr <- AHH ~ IKP + Kemiskinan + Rata_Lama_Sekolah + Akses_Sanitasi + Akses_Sarana_Kesehatan
+
+nama_prediktor <- c("IKP", "Kemiskinan", "Rata_Lama_Sekolah", "Akses_Sanitasi", "Akses_Sarana_Kesehatan")
+```
+
+# Analisis Deskriptif
+
+
+## Statistik Deskriptif Variabel
+
+```{r deskriptif}
+print(summary(data_visual[, c("AHH", nama_prediktor)]))
+```
+
+## Peta Sebaran AHH
+
+```{r peta-deskriptif, fig.width=8, fig.height=6}
+peta_deskriptif <- ggplot(data_visual, aes(x = Longitude, y = Latitude, color = AHH)) +
+  borders("world", regions = "Indonesia", fill = "grey90", colour = "grey70") +
+  geom_point(size = 2) +
+  scale_color_viridis(option = "magma") +
+  coord_quickmap(xlim = range(data_visual$Longitude) + c(-1, 1),
+                 ylim = range(data_visual$Latitude) + c(-1, 1)) +
+  labs(title = "Sebaran Angka Harapan Hidup (AHH)", color = "AHH") +
+  theme_minimal()
+print(peta_deskriptif)
+```
+
+# Pendeteksian Multikolinieritas
+
+```{r vif}
+model_ols <- lm(persamaan_gwr, data = data_visual)
+
+tabel_vif <- data.frame(Variabel = names(vif(model_ols)), VIF = round(vif(model_ols), 3))
+print(tabel_vif)
+```
+
+> **Catatan:** VIF > 10 mengindikasikan gejala multikolinieritas.
+
+# Model Global (OLS)
+
+```{r ols-summary}
+print(summary(model_ols))
+```
+
+```{r ols-tabel}
+tabel_ols <- data.frame(
+  Variabel  = names(coef(model_ols)),
+  Estimasi  = round(coef(model_ols), 5),
+  p_value   = round(summary(model_ols)$coefficients[, 4], 4)
+)
+print(tabel_ols)
+```
+
+# Uji Diagnostik Model Global
+- Normalitas residual: **Shapiro-Wilk**
+- Heterogenitas spasial: **Breusch-Pagan**
+
+```{r diagnostik}
+uji_shapiro <- shapiro.test(residuals(model_ols))
+uji_bp      <- bptest(model_ols)
+
+tabel_diagnostik <- data.frame(
+  Uji       = c("Shapiro-Wilk (Normalitas)", "Breusch-Pagan (Heterogenitas Spasial)"),
+  Statistik = c(round(uji_shapiro$statistic, 4), round(uji_bp$statistic, 4)),
+  P_Value   = c(round(uji_shapiro$p.value, 4), round(uji_bp$p.value, 4)),
+  Kesimpulan = c(
+    ifelse(uji_shapiro$p.value > 0.05, "Gagal tolak H0: residual berdistribusi normal", "Tolak H0: residual tidak normal"),
+    ifelse(uji_bp$p.value < 0.05, "Tolak H0: terdapat heterogenitas spasial", "Gagal tolak H0: tidak ada heterogenitas spasial")
+  )
+)
+print(tabel_diagnostik)
+```
+
+# Pemilihan Kernel Terbaik
+```{r pemilihan-kernel}
+kombinasi_kernel <- expand.grid(
+  kernel   = c("gaussian", "bisquare", "exponential"),
+  adaptive = c(TRUE, FALSE),
+  stringsAsFactors = FALSE
+)
+
+hasil_kernel <- data.frame()
+
+for (i in seq_len(nrow(kombinasi_kernel))) {
+  k   <- kombinasi_kernel$kernel[i]
+  ad  <- kombinasi_kernel$adaptive[i]
+  lab <- paste0(ifelse(ad, "Adaptive ", "Fixed "), tools::toTitleCase(k))
+  
+  bw_i <- tryCatch(
+    bw.gwr(persamaan_gwr, data = data_gwr, approach = "AICc",
+           kernel = k, adaptive = ad),
+    error = function(e) NA
+  )
+  
+  if (!is.na(bw_i)) {
+    model_i <- tryCatch(
+      gwr.basic(persamaan_gwr, data = data_gwr, bw = bw_i,
+                kernel = k, adaptive = ad),
+      error = function(e) NULL
+    )
+    if (!is.null(model_i)) {
+      hasil_kernel <- rbind(hasil_kernel, data.frame(
+        Kernel        = lab,
+        Bandwidth     = round(bw_i, 3),
+        AICc          = round(model_i$GW.diagnostic$AICc, 2),
+        Adj_R_Squared = round(model_i$GW.diagnostic$gwR2.adj, 4),
+        BIC           = round(model_i$GW.diagnostic$AICc -
+                                2 * (nrow(data_visual) - length(nama_prediktor) - 1) +
+                                log(nrow(data_visual)) * (length(nama_prediktor) + 1), 2)
+      ))
+    }
+  }
+}
+
+print(hasil_kernel)
+```
+
+> Kernel terbaik dipilih berdasarkan AICc & BIC terkecil, serta Adj R-Squared terbesar.
+
+```{r kernel-terpilih}
+# Pilih kernel dengan AICc terkecil sebagai kernel terpilih (sesuaikan manual jika perlu,
+# pada paper acuan kernel yang dipilih adalah Fixed Bisquare)
+kernel_terpilih <- hasil_kernel$Kernel[which.min(hasil_kernel$AICc)]
+cat("Kernel otomatis terpilih (AICc terkecil):", kernel_terpilih, "\n")
+```
+
+# Menghitung Bandwidth Optimum untuk Kernel Terpilih
+```{r bandwidth-optimum}
+bw_optimum <- bw.gwr(persamaan_gwr, data = data_gwr, approach = "AICc", 
+                     kernel = "bisquare", adaptive = TRUE)
+print(paste("Bandwidth Terpilih (Jumlah Titik Tetangga):", bw_optimum))
+```
+
+
+
+# Estimasi Model GWR
+
+```{r estimasi-gwr}
+model_gwr <- gwr.basic(persamaan_gwr, data = data_gwr, bw = bw_optimum, 
+                       kernel = "bisquare", adaptive = TRUE)
+print(model_gwr)
+```
+
+# Perbandingan Model Global vs GWR
+```{r perbandingan-model}
+n_obs <- nrow(data_visual)
+k_par <- length(nama_prediktor)
+
+AICc_ols <- AIC(model_ols) + (2 * (k_par + 2) * (k_par + 3)) / (n_obs - k_par - 3)
+BIC_ols  <- BIC(model_ols)
+
+tabel_perbandingan <- data.frame(
+  Model        = c("Global (OLS)", "GWR"),
+  AICc         = c(round(AICc_ols, 3), round(model_gwr$GW.diagnostic$AICc, 3)),
+  BIC          = c(round(BIC_ols, 3), NA),
+  Adj_R_Squared = c(round(summary(model_ols)$adj.r.squared, 4),
+                    round(model_gwr$GW.diagnostic$gwR2.adj, 4))
+)
+print(tabel_perbandingan)
+```
+
+> Model dengan AICc & BIC lebih kecil, serta Adj R-Squared lebih besar, dianggap lebih baik.
+
+# Ekstraksi Koefisien & Uji Signifikansi Lokal
+```{r ekstraksi-koefisien}
+hasil_lokal <- as.data.frame(model_gwr$SDF)
+
+# Nilai kritis t untuk uji parsial (alpha = 10%, df = n - p - 1)
+alpha    <- 0.10
+df_krit  <- n_obs - k_par - 1
+t_kritis <- qt(1 - alpha / 2, df_krit)
+cat("Nilai t-kritis (alpha = 10%, df =", df_krit, "):", round(t_kritis, 4), "\n")
+
+# Menandai signifikansi tiap variabel prediktor per lokasi
+for (var in nama_prediktor) {
+  kolom_tv <- paste0(var, "_TV")
+  if (kolom_tv %in% colnames(hasil_lokal)) {
+    hasil_lokal[[paste0("Sig_", var)]] <- abs(hasil_lokal[[kolom_tv]]) > t_kritis
+  }
+}
+```
+
+## Ringkasan Signifikansi Variabel Secara Lokal
+
+```{r ringkasan-signifikansi}
+for (var in nama_prediktor) {
+  kolom_sig <- paste0("Sig_", var)
+  if (kolom_sig %in% colnames(hasil_lokal)) {
+    persen_sig <- round(mean(hasil_lokal[[kolom_sig]]) * 100, 1)
+    cat(sprintf("- %-25s signifikan di %s%% wilayah\n", var, persen_sig))
+  }
+}
+```
+
+# Menggabungkan Data & Membuat Peta Signifikansi
+```{r gabung-data}
+colnames(hasil_lokal) <- paste0("coef_", colnames(hasil_lokal))
+data_peta <- cbind(data_visual, hasil_lokal)
+
+# Membuat label kategori kombinasi variabel signifikan per wilayah (mirip Gambar 3)
+kolom_sig_final <- paste0("coef_Sig_", nama_prediktor)
+kolom_sig_final <- kolom_sig_final[kolom_sig_final %in% colnames(data_peta)]
+
+data_peta$Kategori_Signifikan <- apply(data_peta[, kolom_sig_final, drop = FALSE], 1, function(baris) {
+  vars_sig <- nama_prediktor[which(baris)]
+  if (length(vars_sig) == 0) return("Tidak ada")
+  paste(vars_sig, collapse = ", ")
+})
+
+print(table(data_peta$Kategori_Signifikan))
+```
+
+## Peta Sebaran Wilayah Berdasarkan Variabel Signifikan
+```{r peta-signifikansi, fig.width=8, fig.height=6}
+peta_signifikansi <- ggplot(data_peta, aes(x = Longitude, y = Latitude, color = Kategori_Signifikan)) +
+  borders("world", regions = "Indonesia", fill = "grey95", colour = "grey70") +
+  geom_point(size = 2.2) +
+  coord_quickmap(xlim = range(data_visual$Longitude) + c(-1, 1),
+                 ylim = range(data_visual$Latitude) + c(-1, 1)) +
+  labs(title = "Persebaran Wilayah Berdasarkan Variabel yang Signifikan (GWR)",
+       color = "Variabel Signifikan") +
+  theme_minimal() +
+  theme(legend.position = "bottom")
+print(peta_signifikansi)
+```
+```{r peta-signifikansi, fig.width=12, fig.height=7}
+library(ggplot2)
+library(maps)
+library(stringr) # Untuk merapikan teks jika perlu
+
+peta_signifikansi <- ggplot(data_peta, aes(x = Longitude, y = Latitude, color = Kategori_Signifikan)) +
+  borders("world", regions = "Indonesia", fill = "grey95", colour = "grey70") +
+  geom_point(size = 2.2) +
+  coord_quickmap(
+    xlim = range(data_visual$Longitude, na.rm = TRUE) + c(-1, 1),
+    ylim = range(data_visual$Latitude, na.rm = TRUE) + c(-1, 1)
+  ) +
+  labs(
+    title = "",
+    color = "Variabel Signifikan"
+  ) +
+  # Mengatur legenda agar tampil 1 kolom membujur ke bawah
+  guides(color = guide_legend(ncol = 1)) +
+  theme_minimal() +
+  theme(
+    legend.position = "right",             # Pindah ke kanan agar muat teks panjang
+    legend.title = element_text(face = "bold", size = 10),
+    legend.text = element_text(size = 8),   # Ukuran teks legenda diperkecil sedikit
+    legend.key.height = unit(0.8, "cm"),   # Jarak antar item legenda
+    plot.title = element_text(face = "bold", hjust = 0.5)
+  )
+
+print(peta_signifikansi)
+```
+
+
+## Peta Local R-Squared
+
+```{r peta-dasar}
+peta_dasar <- map_data("world", region = "Indonesia")
+```
+
+```{r peta-local-r2, fig.width=8, fig.height=8}
+ggplot() +
+  geom_polygon(data = peta_dasar, aes(x = long, y = lat, group = group),
+               fill = "grey95", color = "white") +
+  geom_point(data = data_peta, aes(x = Longitude, y = Latitude, color = coef_Local_R2),
+             size = 3) +
+  scale_color_viridis(name = "Local R²", option = "viridis") +
+  coord_quickmap(xlim = range(data_peta$Longitude) + c(-1, 1),
+                 ylim = range(data_peta$Latitude) + c(-1, 1)) +
+  labs(title = "Sebaran Local R-Squared Model GWR",
+       subtitle = "Jawa & Sumatra - Model Kemiskinan 2025",
+       x = "Longitude", y = "Latitude") +
+  theme_minimal(base_size = 12) +
+  theme(plot.title = element_text(face = "bold"))
+```
+
+## Peta Koefisien Lokal per Variabel Prediktor
+```{r peta-koefisien-lokal, fig.width=9, fig.height=8}
+variabel_prediktor <- c("IKP", "Kemiskinan", "Rata_Lama_Sekolah",
+                         "Akses_Sanitasi", "Akses_Sarana_Kesehatan")
+
+for (var in variabel_prediktor) {
+  kolom_koef <- paste0("coef_", var)
+
+  p <- ggplot() +
+    geom_polygon(data = peta_dasar, aes(x = long, y = lat, group = group),
+                 fill = "grey95", color = "white") +
+    geom_point(data = data_peta, aes(x = Longitude, y = Latitude,
+                                      color = .data[[kolom_koef]]),
+               size = 3) +
+    scale_color_viridis(name = paste("Koefisien", var), option = "magma") +
+    coord_quickmap(xlim = range(data_peta$Longitude) + c(-1, 1),
+                   ylim = range(data_peta$Latitude) + c(-1, 1)) +
+    labs(title = paste("Peta Koefisien Lokal:", var),
+         x = "Longitude", y = "Latitude") +
+    theme_minimal(base_size = 12) +
+    theme(plot.title = element_text(face = "bold"))
+
+  print(p)
+}
+```
+
+
+```{r peta-Signifikansi-koefisien-lokal, fig.width=9, fig.height=8}
+variabel_prediktor <- c("IKP", "Kemiskinan", "Rata_Lama_Sekolah",
+                         "Akses_Sanitasi", "Akses_Sarana_Kesehatan")
+
+for (var in variabel_prediktor) {
+  kolom_koef <- paste0("coef_Sig_", var)
+
+  p <- ggplot() +
+    geom_polygon(data = peta_dasar, aes(x = long, y = lat, group = group),
+                 fill = "grey95", color = "white") +
+    geom_point(data = data_peta, aes(x = Longitude, y = Latitude,
+                                      color = .data[[kolom_koef]]),
+               size = 3) +
+    scale_color_viridis(name = paste("Koefisien", var), option = "magma") +
+    coord_quickmap(xlim = range(data_peta$Longitude) + c(-1, 1),
+                   ylim = range(data_peta$Latitude) + c(-1, 1)) +
+    labs(title = paste("Peta Koefisien Lokal:", var),
+         x = "Longitude", y = "Latitude") +
+    theme_minimal(base_size = 12) +
+    theme(plot.title = element_text(face = "bold"))
+
+  print(p)
+}
+```
+
+# Menyimpan Seluruh Hasil
+
+```{r simpan-hasil}
+folder_output <- "C:/Users/Azmy/Kuliah/Satria Data NSC 2026/Data Output/"
+
+write.csv(data_peta,
+          paste0(folder_output, "Hasil_Koefisien_Lokal_GWR_Jawa_Sumatra.csv"),
+          row.names = FALSE)
+
+write.csv(tabel_vif, paste0(folder_output, "Tabel_VIF.csv"), row.names = FALSE)
+write.csv(tabel_ols, paste0(folder_output, "Tabel_Model_Global.csv"), row.names = FALSE)
+write.csv(tabel_diagnostik, paste0(folder_output, "Tabel_Diagnostik.csv"), row.names = FALSE)
+write.csv(hasil_kernel, paste0(folder_output, "Tabel_Perbandingan_Kernel.csv"), row.names = FALSE)
+write.csv(tabel_perbandingan, paste0(folder_output, "Tabel_Perbandingan_OLS_vs_GWR.csv"), row.names = FALSE)
+
+ggsave(paste0(folder_output, "Peta_Deskriptif_AHH.png"), peta_deskriptif, width = 8, height = 6, dpi = 300)
+ggsave(paste0(folder_output, "Peta_Signifikansi_GWR.png"), peta_signifikansi, width = 8, height = 6, dpi = 300)
+
+cat("Semua tabel, peta, dan file hasil GWR berhasil disimpan di folder output.\n")
+```
